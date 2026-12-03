@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"local-ai-gateway/internal/masking"
 	"local-ai-gateway/internal/model"
 	"local-ai-gateway/internal/protocol"
 	"local-ai-gateway/internal/router"
@@ -21,6 +22,8 @@ type streamOutput struct {
 	controller   *http.ResponseController
 	writeTimeout time.Duration
 	beforeCommit func()
+	// restorer 在隐私掩码开启时还原响应流里的占位符（含跨事件切分的残片）。
+	restorer *masking.StreamRestorer
 }
 
 const (
@@ -51,6 +54,11 @@ func (o *streamOutput) commit() {
 }
 
 func (o *streamOutput) write(data []byte) error {
+	return o.writeRaw(data)
+}
+
+// writeRaw 直接写出字节。
+func (o *streamOutput) writeRaw(data []byte) error {
 	if len(data) == 0 {
 		return nil
 	}
@@ -71,9 +79,22 @@ func (o *streamOutput) write(data []byte) error {
 	return nil
 }
 
+// finish 写出还原器仍扣住的残片；流结束时调用一次。残片是纯文本（流在
+// 占位符中间戛然而止的病态情况），裸写在最后一个帧之后。
+func (o *streamOutput) finish() {
+	if o.restorer == nil {
+		return
+	}
+	if tail := o.restorer.Finish(); tail != "" {
+		_ = o.writeRaw([]byte(tail))
+	}
+}
+
 func (s *Service) pipeStream(w http.ResponseWriter, resp *http.Response, key model.Key, inbound, upstream string, expectedChoices ...int) attemptResult {
 	output := newStreamOutput(w, resp.StatusCode, time.Duration(s.cfg.Routing.StreamWriteTimeoutSeconds)*time.Second)
 	output.beforeCommit = func() { forwardResponseMetadataHeaders(w.Header(), resp.Header) }
+	output.restorer = s.streamRestorer()
+	defer output.finish()
 	if !s.cfg.Routing.StreamRetryBeforeFirstByte {
 		output.commit()
 	}
@@ -111,6 +132,9 @@ func (s *Service) pipeStream(w http.ResponseWriter, resp *http.Response, key mod
 			recordedResources = len(state.ResourceIDs)
 		}
 		for _, frame := range frames {
+			if output.restorer != nil {
+				frame.Data = output.restorer.RestoreFrame(frame.Data)
+			}
 			if err := output.write(encodeSSEFrame(frame)); err != nil {
 				return err
 			}
@@ -169,6 +193,9 @@ func (s *Service) pipeStream(w http.ResponseWriter, resp *http.Response, key mod
 			return streamFailure(output, resp.StatusCode, state.Usage, err, false)
 		}
 		for _, frame := range frames {
+			if output.restorer != nil {
+				frame.Data = output.restorer.RestoreFrame(frame.Data)
+			}
 			if err := output.write(encodeSSEFrame(frame)); err != nil {
 				return streamFailure(output, resp.StatusCode, state.Usage, err, false)
 			}

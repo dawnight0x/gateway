@@ -27,7 +27,19 @@ type Config struct {
 	ModelDiscovery ModelDiscoveryConfig `yaml:"model_discovery" json:"modelDiscovery"`
 	Storage        StorageConfig        `yaml:"storage" json:"storage"`
 	Logging        LoggingConfig        `yaml:"logging" json:"logging"`
+	Privacy        PrivacyConfig        `yaml:"privacy" json:"privacy"`
 	Tray           TrayConfig           `yaml:"tray" json:"tray"`
+}
+
+// PrivacyConfig 是出站请求的隐私掩码（方案A）：enabled 打开后，请求体里的
+// 密钥等敏感值替换为确定性占位符再发给上游，上游响应中的占位符在回程还原。
+// actions 按类别指定动作（mask 默认 / block 掩码并拒回 / warn 原样放行），
+// allowlist 是永不掩码的完整值，words 是额外掩码词。
+type PrivacyConfig struct {
+	Enabled   bool              `yaml:"enabled" json:"enabled"`
+	Actions   map[string]string `yaml:"actions" json:"actions"`
+	Allowlist []string          `yaml:"allowlist" json:"allowlist"`
+	Words     []string          `yaml:"words" json:"words"`
 }
 
 type ServerConfig struct {
@@ -155,6 +167,7 @@ func defaultConfig(mode string) Config {
 			RequestLoggingEnabled: true,
 		},
 		Logging: LoggingConfig{MaxSizeMB: 10, MaxBackups: 3},
+		Privacy: PrivacyConfig{Enabled: false},
 		Tray:    TrayConfig{Enabled: runtime.GOOS == "windows"},
 	}
 }
@@ -461,6 +474,13 @@ func (c Config) Validate() error {
 	}
 	if c.Logging.MaxBackups < 0 {
 		return fmt.Errorf("logging.max_backups must be >= 0")
+	}
+	for kind, action := range c.Privacy.Actions {
+		switch strings.ToLower(strings.TrimSpace(action)) {
+		case "mask", "block", "warn", "":
+		default:
+			return fmt.Errorf("privacy.actions.%s must be mask, block or warn", kind)
+		}
 	}
 	return nil
 }

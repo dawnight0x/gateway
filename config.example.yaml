@@ -72,5 +72,20 @@ logging:
   max_size_mb: 10
   max_backups: 3
 
+privacy:
+  # 出站请求隐私掩码：开启后，请求体里的密钥等敏感值替换为确定性占位符
+  # {{KIND_xxxxxxxx}}（同值同占位符，跨重启一致）再发给上游；
+  # 上游响应里的占位符在回程还原（含 SSE 流式，可处理占位符被切在事件边界的情况）。
+  # 原值仅保存在网关内存中；占位符密钥存放在 data/masking.key。
+  enabled: false
+  # 按类别指定动作：mask（默认，替换为占位符）、block（掩码并拒回请求，返回 400）、
+  # warn（原样放行）。类别见请求日志中的发现记录：API_KEY、TOKEN、SECRET、
+  # PASSWORD、PRIVATE_KEY、WORD。
+  actions: {}
+  # 永不掩码的完整值（忽略大小写），例如测试密钥。
+  allowlist: []
+  # 额外按字面掩码的词（项目代号、主机名等）。
+  words: []
+
 tray:
   enabled: true

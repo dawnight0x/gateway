@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -22,6 +23,7 @@ import (
 
 	"local-ai-gateway/internal/buildinfo"
 	"local-ai-gateway/internal/config"
+	"local-ai-gateway/internal/masking"
 	"local-ai-gateway/internal/model"
 	"local-ai-gateway/internal/protocol"
 	"local-ai-gateway/internal/readiness"
@@ -32,11 +34,13 @@ import (
 )
 
 type Service struct {
-	store  *store.Store
-	router *router.Router
-	cfg    config.Config
-	client *http.Client
-	limits *requestLimiter
+	store   *store.Store
+	router  *router.Router
+	cfg     config.Config
+	client  *http.Client
+	limits  *requestLimiter
+	masker  *masking.Engine
+	privacy config.PrivacyConfig
 
 	inFlight         atomic.Int64
 	draining         atomic.Bool
@@ -77,12 +81,16 @@ type attemptResult struct {
 
 func New(st *store.Store, rt *router.Router, cfg config.Config) *Service {
 	maxConns := max(cfg.Routing.MaxConcurrentPerProvider, cfg.Routing.MaxConcurrentPerKey)
+	// 占位符 HMAC 密钥与 secret.key 同目录，跨重启稳定
+	maskKeyPath := filepath.Join(filepath.Dir(cfg.Storage.SecretPath), "masking.key")
 	return &Service{
-		store:  st,
-		router: rt,
-		cfg:    cfg,
-		client: upstreamhttp.New(time.Duration(cfg.Routing.TimeoutSeconds)*time.Second, 0, maxConns),
-		limits: newRequestLimiter(cfg.Routing.MaxConcurrentRequests, cfg.Routing.MaxConcurrentPerProvider, cfg.Routing.MaxConcurrentPerKey),
+		store:   st,
+		router:  rt,
+		cfg:     cfg,
+		client:  upstreamhttp.New(time.Duration(cfg.Routing.TimeoutSeconds)*time.Second, 0, maxConns),
+		limits:  newRequestLimiter(cfg.Routing.MaxConcurrentRequests, cfg.Routing.MaxConcurrentPerProvider, cfg.Routing.MaxConcurrentPerKey),
+		masker:  masking.NewEngine(maskKeyPath),
+		privacy: cfg.Privacy,
 
 		errorCounts: make(map[string]uint64),
 	}
@@ -124,7 +132,8 @@ func (s *Service) proxy(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	requestID := requestID()
 	w.Header().Set("X-Gateway-Request-ID", requestID)
-	if !s.authorized(r) {
+	gatewayKeyID, authed := s.authGatewayKey(r)
+	if !authed {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": map[string]any{"message": "invalid local gateway key", "type": "auth_error"}})
 		return
 	}
@@ -144,16 +153,16 @@ func (s *Service) proxy(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		if r.Context().Err() != nil {
-			s.log(r.Context(), requestID, protocol.DetectInbound(r.URL.Path), "", "", "", statusClientClosed, start, protocol.Usage{}, "client_canceled")
+			s.log(r.Context(), requestID, protocol.DetectInbound(r.URL.Path), gatewayKeyID, "", "", "", statusClientClosed, start, protocol.Usage{}, "client_canceled")
 			return
 		}
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
-			s.log(r.Context(), requestID, protocol.DetectInbound(r.URL.Path), "", "", "", http.StatusRequestEntityTooLarge, start, protocol.Usage{}, "request_too_large")
+			s.log(r.Context(), requestID, protocol.DetectInbound(r.URL.Path), gatewayKeyID, "", "", "", http.StatusRequestEntityTooLarge, start, protocol.Usage{}, "request_too_large")
 			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"error": map[string]any{"message": "request body exceeds 16 MiB limit", "type": "request_too_large"}})
 			return
 		}
-		s.log(r.Context(), requestID, protocol.DetectInbound(r.URL.Path), "", "", "", http.StatusBadRequest, start, protocol.Usage{}, "invalid_request")
+		s.log(r.Context(), requestID, protocol.DetectInbound(r.URL.Path), gatewayKeyID, "", "", "", http.StatusBadRequest, start, protocol.Usage{}, "invalid_request")
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": map[string]any{"message": err.Error(), "type": "invalid_request"}})
 		return
 	}
@@ -162,7 +171,7 @@ func (s *Service) proxy(w http.ResponseWriter, r *http.Request) {
 	pathModel := protocol.ExtractPathModel(r.URL.Path)
 	modelName, err := modelFromBody(body)
 	if err != nil {
-		s.log(r.Context(), requestID, inbound, "", "", "", http.StatusBadRequest, start, protocol.Usage{}, "invalid_request")
+		s.log(r.Context(), requestID, inbound, gatewayKeyID, "", "", "", http.StatusBadRequest, start, protocol.Usage{}, "invalid_request")
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": map[string]any{"message": "invalid JSON request: " + err.Error(), "type": "invalid_request"}})
 		return
 	}
@@ -170,22 +179,41 @@ func (s *Service) proxy(w http.ResponseWriter, r *http.Request) {
 		modelName = pathModel
 	}
 	if modelName == "" {
-		s.log(r.Context(), requestID, inbound, "", "", "", http.StatusBadRequest, start, protocol.Usage{}, "invalid_request")
+		s.log(r.Context(), requestID, inbound, gatewayKeyID, "", "", "", http.StatusBadRequest, start, protocol.Usage{}, "invalid_request")
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": map[string]any{"message": "model is required", "type": "invalid_request"}})
 		return
 	}
 	if len(modelName) > maxModelNameLength {
-		s.log(r.Context(), requestID, inbound, "", "", "", http.StatusBadRequest, start, protocol.Usage{}, "invalid_request")
+		s.log(r.Context(), requestID, inbound, gatewayKeyID, "", "", "", http.StatusBadRequest, start, protocol.Usage{}, "invalid_request")
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": map[string]any{"message": "model exceeds 512 byte limit", "type": "invalid_request"}})
 		return
+	}
+	// 隐私掩码（方案A）：出站前把请求体里的密钥等敏感值换成确定性占位符；
+	// block 类别命中时拒回（放在路由候选之前：策略违规的请求无论上游是否可用都应被拒）。
+	if s.privacy.Enabled {
+		masked := s.masker.MaskJSON(body, masking.Options{
+			Actions: s.privacy.Actions,
+			Allow:   s.privacy.Allowlist,
+			Words:   s.privacy.Words,
+		})
+		if len(masked.Blocked) > 0 {
+			kinds := dedupeKinds(masked.Blocked)
+			s.log(r.Context(), requestID, inbound, gatewayKeyID, "", "", modelName, http.StatusBadRequest, start, protocol.Usage{}, "privacy_blocked")
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": map[string]any{
+				"message": "request blocked by privacy policy: " + kinds,
+				"type":    "privacy_blocked",
+			}})
+			return
+		}
+		body = masked.Body
 	}
 	candidates, err := s.router.Candidates(r.Context(), modelName, inbound)
 	if err != nil {
 		if r.Context().Err() != nil {
-			s.log(r.Context(), requestID, inbound, "", "", modelName, statusClientClosed, start, protocol.Usage{}, "client_canceled")
+			s.log(r.Context(), requestID, inbound, gatewayKeyID, "", "", modelName, statusClientClosed, start, protocol.Usage{}, "client_canceled")
 			return
 		}
-		s.log(r.Context(), requestID, inbound, "", "", modelName, http.StatusInternalServerError, start, protocol.Usage{}, "storage_error")
+		s.log(r.Context(), requestID, inbound, gatewayKeyID, "", "", modelName, http.StatusInternalServerError, start, protocol.Usage{}, "storage_error")
 		writeProxyStoreError(w, "load routing candidates", err)
 		return
 	}
@@ -199,7 +227,7 @@ func (s *Service) proxy(w http.ResponseWriter, r *http.Request) {
 		candidates = filtered
 	}
 	if len(candidates) == 0 {
-		s.log(r.Context(), requestID, inbound, "", "", modelName, http.StatusServiceUnavailable, start, protocol.Usage{}, "no_available_key")
+		s.log(r.Context(), requestID, inbound, gatewayKeyID, "", "", modelName, http.StatusServiceUnavailable, start, protocol.Usage{}, "no_available_key")
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": map[string]any{"message": "no available upstream key", "type": "no_available_key"}})
 		return
 	}
@@ -209,7 +237,7 @@ func (s *Service) proxy(w http.ResponseWriter, r *http.Request) {
 	if inbound == router.ProtocolOpenAIResponses {
 		resourceRefs, statefulRequest, err = protocol.ProviderResourceRefs(body)
 		if err != nil {
-			s.log(r.Context(), requestID, inbound, "", "", modelName, http.StatusBadRequest, start, protocol.Usage{}, "invalid_request")
+			s.log(r.Context(), requestID, inbound, gatewayKeyID, "", "", modelName, http.StatusBadRequest, start, protocol.Usage{}, "invalid_request")
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": map[string]any{"message": "invalid Responses request: " + err.Error(), "type": "invalid_request"}})
 			return
 		}
@@ -224,7 +252,7 @@ func (s *Service) proxy(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			if affinity != nil && (affinity.ProviderID != matched.ProviderID || affinity.KeyID != matched.KeyID || affinity.UpstreamModel != matched.UpstreamModel) {
-				s.log(r.Context(), requestID, inbound, "", "", modelName, http.StatusConflict, start, protocol.Usage{}, "affinity_conflict")
+				s.log(r.Context(), requestID, inbound, gatewayKeyID, "", "", modelName, http.StatusConflict, start, protocol.Usage{}, "affinity_conflict")
 				writeJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{"message": "Responses resources belong to different upstream keys", "type": "affinity_conflict"}})
 				return
 			}
@@ -241,13 +269,13 @@ func (s *Service) proxy(w http.ResponseWriter, r *http.Request) {
 			}
 			candidates = filtered
 			if len(candidates) == 0 {
-				s.log(r.Context(), requestID, inbound, affinity.ProviderID, affinity.KeyID, modelName, http.StatusConflict, start, protocol.Usage{}, "affinity_unavailable")
+				s.log(r.Context(), requestID, inbound, gatewayKeyID, affinity.ProviderID, affinity.KeyID, modelName, http.StatusConflict, start, protocol.Usage{}, "affinity_unavailable")
 				writeJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{"message": "the upstream key that owns this Responses resource is unavailable", "type": "affinity_unavailable"}})
 				return
 			}
 		}
 		if statefulRequest && !affinityResolved && len(candidates) > 1 {
-			s.log(r.Context(), requestID, inbound, "", "", modelName, http.StatusConflict, start, protocol.Usage{}, "affinity_unknown")
+			s.log(r.Context(), requestID, inbound, gatewayKeyID, "", "", modelName, http.StatusConflict, start, protocol.Usage{}, "affinity_unknown")
 			writeJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{"message": "this Responses resource has no recorded upstream affinity; use a model with only one eligible upstream", "type": "affinity_unknown"}})
 			return
 		}
@@ -286,6 +314,7 @@ func (s *Service) proxy(w http.ResponseWriter, r *http.Request) {
 		requestedStream: requestedStream,
 		statefulRequest: statefulRequest,
 		resourceRefs:    resourceRefs,
+		gatewayKeyID:    gatewayKeyID,
 	}
 	attempted := 0
 	busy := false
@@ -349,7 +378,7 @@ func (s *Service) proxy(w http.ResponseWriter, r *http.Request) {
 	if attempted == 0 && busy {
 		s.rejectedRequests.Add(1)
 		w.Header().Set("Retry-After", "1")
-		s.log(r.Context(), requestID, inbound, "", "", modelName, http.StatusServiceUnavailable, start, protocol.Usage{}, "gateway_busy")
+		s.log(r.Context(), requestID, inbound, gatewayKeyID, "", "", modelName, http.StatusServiceUnavailable, start, protocol.Usage{}, "gateway_busy")
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": map[string]any{"message": "all matching upstream keys are busy or recovering", "type": "gateway_busy"}})
 		return
 	}
@@ -357,7 +386,7 @@ func (s *Service) proxy(w http.ResponseWriter, r *http.Request) {
 	if status < 400 {
 		status = http.StatusBadGateway
 	}
-	s.logCandidate(r.Context(), requestID, inbound, lastKey, modelName, status, start, last.usage, last.errorType, attempted, attemptTrace, traceTruncated)
+	s.logCandidate(r.Context(), requestID, inbound, gatewayKeyID, lastKey, modelName, status, start, last.usage, last.errorType, attempted, attemptTrace, traceTruncated)
 	writeJSON(w, status, map[string]any{"error": map[string]any{"message": last.message, "type": last.errorType}})
 }
 
@@ -394,6 +423,7 @@ type proxyRequest struct {
 	requestedStream bool
 	statefulRequest bool
 	resourceRefs    []string
+	gatewayKeyID    string
 }
 
 // attemptKey forwards the request to a single upstream key, trying the native protocol and an
@@ -460,7 +490,7 @@ func (s *Service) attemptKey(w http.ResponseWriter, r *http.Request, key model.K
 			if err := s.router.RecordCandidateSuccess(r.Context(), key); err != nil {
 				slog.Warn("record upstream success failed", "key_id", key.ID, "error", err)
 			}
-			s.logCandidate(r.Context(), requestID, pr.inbound, key, pr.modelName, result.status, start, result.usage, "", attempted, *attemptTrace, *traceTruncated)
+			s.logCandidate(r.Context(), requestID, pr.inbound, pr.gatewayKeyID, key, pr.modelName, result.status, start, result.usage, "", attempted, *attemptTrace, *traceTruncated)
 			return result, true
 		}
 		if protocolIndex == 0 && result.endpointUnsupported && len(protocols) > 1 {
@@ -481,7 +511,7 @@ func (s *Service) attemptKey(w http.ResponseWriter, r *http.Request, key model.K
 		}
 	}
 	if result.committed {
-		s.logCandidate(r.Context(), requestID, pr.inbound, key, pr.modelName, result.status, start, result.usage, result.errorType, attempted, *attemptTrace, *traceTruncated)
+		s.logCandidate(r.Context(), requestID, pr.inbound, pr.gatewayKeyID, key, pr.modelName, result.status, start, result.usage, result.errorType, attempted, *attemptTrace, *traceTruncated)
 		return result, true
 	}
 	return result, false
@@ -567,7 +597,12 @@ func (s *Service) forward(w http.ResponseWriter, r *http.Request, target string,
 			s.recordResponseAffinity(ctx, responseResourceIDs, key)
 		}
 		output := newStreamOutput(w, resp.StatusCode, time.Duration(s.cfg.Routing.StreamWriteTimeoutSeconds)*time.Second)
+		output.restorer = s.streamRestorer()
+		defer output.finish()
 		for _, frame := range frames {
+			if output.restorer != nil {
+				frame.Data = output.restorer.RestoreFrame(frame.Data)
+			}
 			if err := output.write(encodeSSEFrame(frame)); err != nil {
 				return attemptResult{committed: output.committed, status: resp.StatusCode, errorType: "stream_interrupted", message: err.Error(), usage: usage}
 			}
@@ -577,6 +612,9 @@ func (s *Service) forward(w http.ResponseWriter, r *http.Request, target string,
 	out, err := protocol.ConvertResponseChecked(body, inbound, upstream)
 	if err != nil {
 		return attemptResult{status: http.StatusBadGateway, errorType: "protocol_error", message: err.Error(), retryable: true, ambiguous: true}
+	}
+	if s.privacy.Enabled {
+		out = s.masker.Restore(out)
 	}
 	responseResourceIDs := protocol.ResponseResourceIDs(out)
 	if inbound == router.ProtocolOpenAIResponses {
@@ -588,6 +626,14 @@ func (s *Service) forward(w http.ResponseWriter, r *http.Request, target string,
 		slog.Warn("write proxy response failed", "error", err)
 	}
 	return attemptResult{ok: true, status: resp.StatusCode, usage: protocol.ExtractUsage(out), responseResourceIDs: responseResourceIDs}
+}
+
+// streamRestorer 返回流式还原器；隐私掩码关闭时为 nil。
+func (s *Service) streamRestorer() *masking.StreamRestorer {
+	if !s.privacy.Enabled {
+		return nil
+	}
+	return masking.NewStreamRestorer(s.masker)
 }
 
 func upstreamBodyFailure(ctx context.Context, err error, secret string) attemptResult {
@@ -888,17 +934,27 @@ func routeHasUsableTarget(route model.ModelRoute, usableProviders map[string]boo
 }
 
 func (s *Service) authorized(r *http.Request) bool {
+	_, ok := s.authGatewayKey(r)
+	return ok
+}
+
+// authGatewayKey 校验请求令牌：网关密钥命中时返回其 id（用量统计归属用），
+// 静态 proxy_token 命中时返回空 id。
+func (s *Service) authGatewayKey(r *http.Request) (string, bool) {
 	token := requestGatewayToken(r)
 	if token == "" {
-		return false
+		return "", false
 	}
-	if ok, err := s.store.VerifyGatewayKey(r.Context(), token); err == nil && ok {
-		return true
+	if id, ok, err := s.store.VerifyGatewayKey(r.Context(), token); err == nil && ok {
+		return id, true
 	} else if err != nil {
 		slog.Warn("verify gateway key failed", "error", err)
 	}
 	expected := s.cfg.Server.ProxyToken
-	return expected != "" && subtle.ConstantTimeCompare([]byte(token), []byte(expected)) == 1
+	if expected != "" && subtle.ConstantTimeCompare([]byte(token), []byte(expected)) == 1 {
+		return "", true
+	}
+	return "", false
 }
 
 func requestGatewayToken(r *http.Request) string {
@@ -914,23 +970,50 @@ func requestGatewayToken(r *http.Request) string {
 	return ""
 }
 
-func (s *Service) log(ctx context.Context, requestID, inbound, providerID, keyID, modelName string, status int, start time.Time, usage protocol.Usage, errType string) {
+func (s *Service) log(ctx context.Context, requestID, inbound, gatewayKeyID, providerID, keyID, modelName string, status int, start time.Time, usage protocol.Usage, errType string) {
 	s.recordRequestLog(ctx, model.RequestLog{
 		RequestID: requestID, InboundProtocol: inbound, ProviderID: providerID, KeyID: keyID,
 		Model: modelName, Status: status, LatencyMS: time.Since(start).Milliseconds(),
 		PromptTokens: usage.PromptTokens, CompletionTokens: usage.CompletionTokens, TotalTokens: usage.TotalTokens,
-		ErrorType: errType,
+		CachedTokens: usageCachedTokens(usage), CacheWriteTokens: usage.CacheCreationInputTokens, ReasoningTokens: usage.ReasoningTokens,
+		GatewayKeyID: gatewayKeyID, ErrorType: errType,
 	})
 }
 
-func (s *Service) logCandidate(ctx context.Context, requestID, inbound string, key model.Key, modelName string, status int, start time.Time, usage protocol.Usage, errType string, attempts int, attemptTrace []model.RequestAttempt, traceTruncated bool) {
+func (s *Service) logCandidate(ctx context.Context, requestID, inbound, gatewayKeyID string, key model.Key, modelName string, status int, start time.Time, usage protocol.Usage, errType string, attempts int, attemptTrace []model.RequestAttempt, traceTruncated bool) {
 	s.recordRequestLog(ctx, model.RequestLog{
 		RequestID: requestID, InboundProtocol: inbound, ProviderID: key.ProviderID, KeyID: key.ID,
 		Model: modelName, RouteID: key.RouteID, UpstreamModel: key.UpstreamModel, Attempts: attempts,
 		AttemptTrace: append([]model.RequestAttempt(nil), attemptTrace...), TraceTruncated: traceTruncated,
 		Status: status, LatencyMS: time.Since(start).Milliseconds(), PromptTokens: usage.PromptTokens,
-		CompletionTokens: usage.CompletionTokens, TotalTokens: usage.TotalTokens, ErrorType: errType,
+		CompletionTokens: usage.CompletionTokens, TotalTokens: usage.TotalTokens,
+		CachedTokens: usageCachedTokens(usage), CacheWriteTokens: usage.CacheCreationInputTokens, ReasoningTokens: usage.ReasoningTokens,
+		GatewayKeyID: gatewayKeyID, ErrorType: errType,
 	})
+}
+
+// usageCachedTokens 取缓存读取 token：OpenAI 的 prompt_tokens_details.cached_tokens
+// 与 Gemini 的 cachedContentTokenCount 都落在 CachedContentTokens，Anthropic 落在
+// CacheReadInputTokens。
+func usageCachedTokens(usage protocol.Usage) *int {
+	if usage.CachedContentTokens != nil {
+		return usage.CachedContentTokens
+	}
+	return usage.CacheReadInputTokens
+}
+
+// dedupeKinds 去重并排序类别名，用于 block 错误消息。
+func dedupeKinds(kinds []string) string {
+	seen := make(map[string]bool, len(kinds))
+	uniq := make([]string, 0, len(kinds))
+	for _, k := range kinds {
+		if !seen[k] {
+			seen[k] = true
+			uniq = append(uniq, k)
+		}
+	}
+	sort.Strings(uniq)
+	return strings.Join(uniq, ", ")
 }
 
 func appendRequestAttempt(trace *[]model.RequestAttempt, truncated *bool, key model.Key, upstream string, result attemptResult, start time.Time) {
