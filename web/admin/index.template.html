@@ -918,6 +918,113 @@
           </div>
         </article>
       </section>
+
+      <section v-show="activeSection === 'usage'" class="section">
+        <article class="panel">
+          <div class="log-toolbar">
+            <select v-model="usageFilters.range" :aria-label="t('usage.range')" @change="applyUsageRange">
+              <option value="today">{{ t('usage.today') }}</option>
+              <option value="yesterday">{{ t('usage.yesterday') }}</option>
+              <option value="7d">{{ t('usage.last7d') }}</option>
+              <option value="30d">{{ t('usage.last30d') }}</option>
+              <option value="all">{{ t('usage.all') }}</option>
+              <option value="custom">{{ t('usage.custom') }}</option>
+            </select>
+            <input v-if="usageFilters.range === 'custom'" v-model="usageFilters.from" type="date" :aria-label="t('usage.from')">
+            <input v-if="usageFilters.range === 'custom'" v-model="usageFilters.to" type="date" :aria-label="t('usage.to')">
+            <select v-model="usageFilters.gatewayKeyId" :aria-label="t('usage.key')" @change="loadUsage">
+              <option value="">{{ t('usage.allKeys') }}</option>
+              <option v-for="key in gatewayKeys" :key="key.id" :value="key.id">{{ key.name || key.id }}</option>
+            </select>
+            <select v-model="usageFilters.model" :aria-label="t('table.model')" @change="loadUsage">
+              <option value="">{{ t('usage.allModels') }}</option>
+              <option v-for="row in usageReport.models" :key="row.model" :value="row.model">{{ row.model }}</option>
+            </select>
+            <button type="button" :disabled="usageLoading" @click="loadUsage">{{ t('usage.refresh') }}</button>
+          </div>
+
+          <div class="usage-summary-grid">
+            <div class="summary-card">
+              <span>{{ t('usage.totalRequests') }}</span>
+              <strong>{{ usageReport.summary.requests }}</strong>
+              <small>{{ usageFilters.range === 'custom' ? `${usageFilters.from || '…'} ~ ${usageFilters.to || '…'}` : t(`usage.rangeLabel.${usageFilters.range}`) }}</small>
+            </div>
+            <div class="summary-card">
+              <span>{{ t('usage.totalTokens') }}</span>
+              <strong>{{ formatTokens(usageReport.summary.totalTokens) }}</strong>
+              <small>{{ t('usage.cacheRate', { rate: usageCacheRate }) }}</small>
+            </div>
+            <div class="summary-card">
+              <span>{{ t('usage.promptTokens') }}</span>
+              <strong>{{ formatTokens(usageReport.summary.promptTokens) }}</strong>
+              <small>{{ t('usage.promptCopy', { cached: formatTokens(usageReport.summary.cachedTokens) }) }}</small>
+            </div>
+            <div class="summary-card">
+              <span>{{ t('usage.completionTokens') }}</span>
+              <strong>{{ formatTokens(usageReport.summary.completionTokens) }}</strong>
+              <small>{{ t('usage.reasoningCopy', { reasoning: formatTokens(usageReport.summary.reasoningTokens) }) }}</small>
+            </div>
+          </div>
+
+          <div v-if="usageHasData" class="usage-block">
+            <h3>{{ t('usage.tokenMix') }}</h3>
+            <div class="usage-token-bar" role="img" :aria-label="t('usage.tokenMix')">
+              <span v-for="seg in usageSegments" :key="seg.key" :class="`usage-seg-${seg.key}`" :style="{ width: seg.pct + '%' }"></span>
+            </div>
+            <div class="usage-token-legend">
+              <span v-for="seg in usageSegments" :key="seg.key" class="usage-legend-item">
+                <i :class="`usage-seg-${seg.key}`" aria-hidden="true"></i>
+                {{ seg.label }} · {{ formatTokens(seg.value) }}
+              </span>
+            </div>
+          </div>
+
+          <div class="usage-block">
+            <h3>{{ t('usage.modelDistribution') }}</h3>
+            <div v-if="usageReport.models.length" class="usage-bar-list">
+              <div v-for="row in usageReport.models" :key="row.model" class="usage-bar-row">
+                <code class="usage-bar-model">{{ row.model }}</code>
+                <div class="usage-bar-track"><div class="usage-bar-fill" :style="{ width: usageModelBar(row) }"></div></div>
+                <span class="usage-bar-meta">{{ formatTokens(row.totalTokens) }} · {{ row.requests }} {{ t('usage.requestsUnit') }}</span>
+              </div>
+            </div>
+            <div v-else class="empty-state compact-empty">
+              <strong>{{ t('empty.usage') }}</strong>
+              <small>{{ t('empty.usageHint') }}</small>
+            </div>
+          </div>
+
+          <div v-if="usageReport.days.length" class="usage-block">
+            <h3>{{ t('usage.dailyTrend') }}</h3>
+            <div class="usage-bar-list">
+              <div v-for="row in usageReport.days" :key="row.day" class="usage-bar-row">
+                <span class="usage-bar-day">{{ row.day }}</span>
+                <div class="usage-bar-track"><div class="usage-bar-fill" :style="{ width: usageDayBar(row) }"></div></div>
+                <span class="usage-bar-meta">{{ formatTokens(row.totalTokens) }} · {{ row.requests }} {{ t('usage.requestsUnit') }}</span>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="usageReport.keys.length" class="usage-block">
+            <h3>{{ t('usage.byKey') }}</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>{{ t('usage.key') }}</th><th>{{ t('usage.totalRequests') }}</th><th>{{ t('usage.promptTokens') }}</th><th>{{ t('usage.completionTokens') }}</th><th>{{ t('usage.cachedTokens') }}</th><th>{{ t('usage.totalTokens') }}</th></tr></thead>
+                <tbody>
+                  <tr v-for="row in usageReport.keys" :key="row.gatewayKeyId">
+                    <td>{{ usageKeyLabel(row.gatewayKeyId) }}</td>
+                    <td>{{ row.requests }}</td>
+                    <td>{{ formatTokens(row.promptTokens) }}</td>
+                    <td>{{ formatTokens(row.completionTokens) }}</td>
+                    <td>{{ formatTokens(row.cachedTokens) }}</td>
+                    <td>{{ formatTokens(row.totalTokens) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </article>
+      </section>
     </main>
 
     <div v-if="confirmDialog.open" class="modal-overlay" @click.self="finishConfirmDialog(false)">

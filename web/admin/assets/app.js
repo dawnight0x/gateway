@@ -2,7 +2,7 @@ const { createApp, computed, nextTick, onMounted, onUnmounted, reactive, ref } =
 
 const messages = window.gatewayMessages;
 
-const sectionIDs = ['dashboard', 'providers', 'model-routing', 'keys', 'routing', 'setup', 'logs'];
+const sectionIDs = ['dashboard', 'providers', 'model-routing', 'keys', 'routing', 'setup', 'usage', 'logs'];
 
 createApp({
   render: window.gatewayRender,
@@ -136,7 +136,8 @@ createApp({
       { id: 'keys', label: 'nav.keys', icon: '04' },
       { id: 'routing', label: 'nav.routing', icon: '05' },
       { id: 'setup', label: 'nav.setup', icon: '06' },
-      { id: 'logs', label: 'nav.logs', icon: '07' },
+      { id: 'usage', label: 'nav.usage', icon: '07' },
+      { id: 'logs', label: 'nav.logs', icon: '08' },
     ];
 
     const providerTypes = [
@@ -432,6 +433,115 @@ createApp({
       }, refreshError, t('feedback.logsCleared'));
     };
 
+    // ── 用量统计 ──────────────────────────────────────────────────────────
+    const usageLoading = ref(false);
+    const usageFilters = reactive({ range: 'today', from: '', to: '', gatewayKeyId: '', model: '' });
+    const usageReport = ref({
+      summary: { requests: 0, promptTokens: 0, completionTokens: 0, cachedTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0, totalTokens: 0 },
+      models: [], days: [], keys: [],
+    });
+    let usageRequestSequence = 0;
+
+    // 天粒度聚合，快捷范围按网关时区的日历日计算
+    const gatewayDateStr = (date) => {
+      const parts = Object.fromEntries(
+        gatewayTimeFormatter().formatToParts(date).map((part) => [part.type, part.value])
+      );
+      return `${parts.year}-${parts.month}-${parts.day}`;
+    };
+    const usageRangeDates = () => {
+      const now = new Date();
+      switch (usageFilters.range) {
+        case 'today': {
+          const day = gatewayDateStr(now);
+          return { from: day, to: day };
+        }
+        case 'yesterday': {
+          const day = gatewayDateStr(new Date(now.getTime() - 86400000));
+          return { from: day, to: day };
+        }
+        case '7d':
+          return { from: gatewayDateStr(new Date(now.getTime() - 6 * 86400000)), to: gatewayDateStr(now) };
+        case '30d':
+          return { from: gatewayDateStr(new Date(now.getTime() - 29 * 86400000)), to: gatewayDateStr(now) };
+        case 'all':
+          return { from: '', to: '' };
+        default:
+          return { from: usageFilters.from, to: usageFilters.to };
+      }
+    };
+    const usageQuery = () => {
+      const { from, to } = usageRangeDates();
+      const params = new URLSearchParams();
+      if (from) params.set('from', from);
+      if (to) params.set('to', to);
+      if (usageFilters.gatewayKeyId) params.set('gatewayKeyId', usageFilters.gatewayKeyId);
+      if (usageFilters.model) params.set('model', usageFilters.model);
+      return params.toString();
+    };
+    const loadUsage = async () => {
+      if (!adminToken.value) return;
+      const requestSequence = ++usageRequestSequence;
+      usageLoading.value = true;
+      try {
+        const report = await api(`usage?${usageQuery()}`);
+        if (requestSequence !== usageRequestSequence) return;
+        usageReport.value = {
+          summary: report?.summary || usageReport.value.summary,
+          models: report?.models || [],
+          days: report?.days || [],
+          keys: report?.keys || [],
+        };
+      } catch (error) {
+        if (requestSequence === usageRequestSequence) {
+          refreshError.value = error?.message || t('error.refresh');
+        }
+      } finally {
+        if (requestSequence === usageRequestSequence) {
+          usageLoading.value = false;
+        }
+      }
+    };
+    const applyUsageRange = () => {
+      if (usageFilters.range !== 'custom') loadUsage();
+    };
+
+    const formatTokens = (value) => {
+      const n = Number(value || 0);
+      if (n >= 1e9) return `${(n / 1e9).toFixed(2)}B`;
+      if (n >= 1e6) return `${(n / 1e6).toFixed(2)}M`;
+      if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
+      return String(n);
+    };
+    const usageCacheRate = computed(() => {
+      const total = Number(usageReport.value.summary.promptTokens || 0);
+      const cached = Number(usageReport.value.summary.cachedTokens || 0);
+      return total > 0 ? Math.round((cached / total) * 1000) / 10 : 0;
+    });
+    // Token 构成：输入(未缓存) / 输出 / 缓存读取 / 缓存写入
+    const usageSegments = computed(() => {
+      const s = usageReport.value.summary;
+      const uncached = Math.max(0, Number(s.promptTokens || 0) - Number(s.cachedTokens || 0));
+      const segments = [
+        { key: 'input', label: t('usage.segInput'), value: uncached },
+        { key: 'output', label: t('usage.segOutput'), value: Number(s.completionTokens || 0) },
+        { key: 'cacheRead', label: t('usage.segCacheRead'), value: Number(s.cachedTokens || 0) },
+        { key: 'cacheWrite', label: t('usage.segCacheWrite'), value: Number(s.cacheWriteTokens || 0) },
+      ].filter((seg) => seg.value > 0);
+      const total = segments.reduce((sum, seg) => sum + seg.value, 0) || 1;
+      return segments.map((seg) => ({ ...seg, pct: Math.max(0.5, (seg.value / total) * 100) }));
+    });
+    const usageMaxTokens = (rows) => Math.max(1, ...rows.map((row) => Number(row.totalTokens || 0)));
+    const usageModelBar = (row) => `${Math.max(2, Math.round((Number(row.totalTokens || 0) / usageMaxTokens(usageReport.value.models)) * 100))}%`;
+    const usageDayBar = (row) => `${Math.max(2, Math.round((Number(row.totalTokens || 0) / usageMaxTokens(usageReport.value.days)) * 100))}%`;
+    const usageKeyLabel = (id) => {
+      const key = gatewayKeys.value.find((item) => item.id === id);
+      if (key?.name) return key.name;
+      return id || t('usage.noKey');
+    };
+    const usageHasData = computed(() => Number(usageReport.value.summary.requests || 0) > 0);
+    // ── 用量统计结束 ──────────────────────────────────────────────────────
+
     const saveRouting = async () => runAction(async () => {
       const result = await api('routing', { method: 'PATCH', body: JSON.stringify(routing.value) });
       routing.value = result?.routing || routing.value;
@@ -538,6 +648,7 @@ createApp({
       } else {
         stopLogAutoRefresh();
       }
+      if (next === 'usage') loadUsage();
     };
 
     const syncSectionFromHash = () => {
@@ -550,6 +661,7 @@ createApp({
       } else {
         stopLogAutoRefresh();
       }
+      if (next === 'usage') loadUsage();
     };
 
     const toggleTheme = () => {
@@ -1605,6 +1717,18 @@ createApp({
       loadLogs,
       exportLogs,
       clearLogs,
+      usageLoading,
+      usageFilters,
+      usageReport,
+      loadUsage,
+      applyUsageRange,
+      formatTokens,
+      usageCacheRate,
+      usageSegments,
+      usageModelBar,
+      usageDayBar,
+      usageKeyLabel,
+      usageHasData,
       confirmDialog,
       confirmDialogElement,
       dismissNotice,

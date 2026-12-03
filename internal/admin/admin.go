@@ -168,6 +168,8 @@ func (s *Service) api(w http.ResponseWriter, r *http.Request) {
 		s.gatewayKeys(w, r, parts)
 	case "logs":
 		s.logs(w, r)
+	case "usage":
+		s.usage(w, r)
 	case "routing":
 		if r.Method == http.MethodPatch {
 			var routing config.RoutingConfig
@@ -237,6 +239,27 @@ func (s *Service) logs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, page)
+}
+
+// usage 用量统计：GET /admin/api/usage?from=2026-12-01&to=2026-12-03&gatewayKeyId=&model=
+// 日期为网关本地时区的天（含端点），from/to 省略时返回全部。
+func (s *Service) usage(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodGet) {
+		return
+	}
+	values := r.URL.Query()
+	query := store.UsageQuery{
+		From:         strings.TrimSpace(values.Get("from")),
+		To:           strings.TrimSpace(values.Get("to")),
+		GatewayKeyID: strings.TrimSpace(values.Get("gatewayKeyId")),
+		Model:        strings.TrimSpace(values.Get("model")),
+	}
+	report, err := s.store.UsageStats(r.Context(), query)
+	if err != nil {
+		writeAdminStoreError(w, "load usage statistics", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, report)
 }
 
 func parseLogQuery(r *http.Request) (store.LogQuery, error) {

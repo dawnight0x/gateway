@@ -95,8 +95,16 @@ type keySuccess struct {
 }
 
 type dailyRequestMetric struct {
-	requests int
-	tokens   int
+	day          string
+	gatewayKeyID string
+	model        string
+	requests     int64
+	prompt       int64
+	completion   int64
+	cached       int64
+	cacheWrite   int64
+	reasoning    int64
+	total        int64
 }
 
 const (
@@ -430,6 +438,26 @@ var schemaMigrations = []string{
 		PRIMARY KEY(provider_id,model_id)
 	);
 	CREATE INDEX idx_provider_model_global_state_cooldown ON provider_model_global_state(cooldown_until);`,
+	// 用量统计：把按天的请求/Token 聚合升级为按天×网关密钥×模型的聚合，
+	// 并带上输入/输出/缓存读/缓存写/推理各分量；历史的天级总量原样并入。
+	`CREATE TABLE usage_daily (
+		day TEXT NOT NULL,
+		gateway_key_id TEXT NOT NULL DEFAULT '',
+		model TEXT NOT NULL DEFAULT '',
+		request_count INTEGER NOT NULL DEFAULT 0,
+		prompt_tokens INTEGER NOT NULL DEFAULT 0,
+		completion_tokens INTEGER NOT NULL DEFAULT 0,
+		cached_tokens INTEGER NOT NULL DEFAULT 0,
+		cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+		reasoning_tokens INTEGER NOT NULL DEFAULT 0,
+		total_tokens INTEGER NOT NULL DEFAULT 0,
+		updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		PRIMARY KEY(day,gateway_key_id,model)
+	);
+	INSERT INTO usage_daily (day,gateway_key_id,model,request_count,total_tokens,updated_at)
+		SELECT day,'','',request_count,total_tokens,updated_at FROM request_metrics_daily;
+	DROP TABLE request_metrics_daily;
+	CREATE INDEX idx_usage_daily_day ON usage_daily(day);`,
 }
 
 func Open(path, secretPath string) (*Store, error) {
@@ -608,7 +636,7 @@ func backfillRequestMetricsMigration(ctx context.Context, tx *sql.Tx, location *
 		metric := metrics[day]
 		metric.requests++
 		if tokens.Valid {
-			metric.tokens += int(tokens.Int64)
+			metric.total += tokens.Int64
 		}
 		metrics[day] = metric
 	}
@@ -620,7 +648,7 @@ func backfillRequestMetricsMigration(ctx context.Context, tx *sql.Tx, location *
 		return err
 	}
 	for day, metric := range metrics {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO request_metrics_daily (day,request_count,total_tokens) VALUES (?,?,?)`, day, metric.requests, metric.tokens); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO request_metrics_daily (day,request_count,total_tokens) VALUES (?,?,?)`, day, metric.requests, metric.total); err != nil {
 			return err
 		}
 	}
@@ -878,10 +906,12 @@ func (s *Store) DeleteGatewayKey(ctx context.Context, id string) error {
 	return nil
 }
 
-func (s *Store) VerifyGatewayKey(ctx context.Context, plain string) (bool, error) {
+// VerifyGatewayKey 校验网关密钥并记录使用；命中时返回密钥 id，供用量统计
+// 归属到具体密钥（静态 proxy_token 不经此路径）。
+func (s *Store) VerifyGatewayKey(ctx context.Context, plain string) (string, bool, error) {
 	plain = strings.TrimSpace(plain)
 	if plain == "" {
-		return false, nil
+		return "", false, nil
 	}
 	hash := hashGatewayKey(plain)
 	s.gatewayKeyCacheMu.RLock()
@@ -889,20 +919,20 @@ func (s *Store) VerifyGatewayKey(ctx context.Context, plain string) (bool, error
 	s.gatewayKeyCacheMu.RUnlock()
 	if cached {
 		s.recordGatewayUsage(id)
-		return true, nil
+		return id, true, nil
 	}
 	err := s.db.QueryRowContext(ctx, `SELECT id FROM gateway_keys WHERE key_hash=? AND enabled=1`, hash).Scan(&id)
 	if err == sql.ErrNoRows {
-		return false, nil
+		return "", false, nil
 	}
 	if err != nil {
-		return false, err
+		return "", false, err
 	}
 	s.gatewayKeyCacheMu.Lock()
 	s.gatewayKeyCache[hash] = id
 	s.gatewayKeyCacheMu.Unlock()
 	s.recordGatewayUsage(id)
-	return true, nil
+	return id, true, nil
 }
 
 func (s *Store) clearGatewayKeyCache() {
@@ -1457,17 +1487,36 @@ func (s *Store) LogRequest(ctx context.Context, l model.RequestLog) error {
 	if l.CreatedAt.IsZero() {
 		l.CreatedAt = time.Now().UTC()
 	}
-	day := l.CreatedAt.In(s.location).Format("2006-01-02")
-	tokens := 0
-	if l.TotalTokens != nil {
-		tokens = *l.TotalTokens
+	metric := dailyRequestMetric{
+		day:          l.CreatedAt.In(s.location).Format("2006-01-02"),
+		gatewayKeyID: l.GatewayKeyID,
+		model:        l.Model,
+		requests:     1,
 	}
+	metric.prompt = int64Value(l.PromptTokens)
+	metric.completion = int64Value(l.CompletionTokens)
+	metric.cached = int64Value(l.CachedTokens)
+	metric.cacheWrite = int64Value(l.CacheWriteTokens)
+	metric.reasoning = int64Value(l.ReasoningTokens)
+	if l.TotalTokens != nil {
+		metric.total = int64(*l.TotalTokens)
+	} else {
+		// 上游未给总量时按输入+输出估算（缓存读取已含在输入里）
+		metric.total = metric.prompt + metric.completion
+	}
+	metricKey := metric.day + "\x00" + metric.gatewayKeyID + "\x00" + metric.model
 	s.requestMetricsMu.Lock()
-	metric := s.pendingRequestMetrics[day]
-	metric.requests++
-	metric.tokens += tokens
-	s.pendingRequestMetrics[day] = metric
-	flushMetrics := metric.requests >= requestLogBatchSize
+	pending := s.pendingRequestMetrics[metricKey]
+	pending.day, pending.gatewayKeyID, pending.model = metric.day, metric.gatewayKeyID, metric.model
+	pending.requests += metric.requests
+	pending.prompt += metric.prompt
+	pending.completion += metric.completion
+	pending.cached += metric.cached
+	pending.cacheWrite += metric.cacheWrite
+	pending.reasoning += metric.reasoning
+	pending.total += metric.total
+	s.pendingRequestMetrics[metricKey] = pending
+	flushMetrics := pending.requests >= requestLogBatchSize
 	s.requestMetricsMu.Unlock()
 	if s.options.DisableRequestLogging {
 		if flushMetrics {
@@ -1485,6 +1534,13 @@ func (s *Store) LogRequest(ctx context.Context, l model.RequestLog) error {
 		return s.flushRequestLogs(ctx)
 	}
 	return nil
+}
+
+func int64Value(v *int) int64 {
+	if v == nil {
+		return 0
+	}
+	return int64(*v)
 }
 
 func (s *Store) flushRequestLogs(ctx context.Context) error {
@@ -1551,15 +1607,20 @@ func (s *Store) flushRequestMetrics(ctx context.Context) error {
 		s.restoreRequestMetrics(batch)
 		return err
 	}
-	for day, metric := range batch {
+	for _, metric := range batch {
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO request_metrics_daily (day,request_count,total_tokens,updated_at)
-			VALUES (?,?,?,CURRENT_TIMESTAMP)
-			ON CONFLICT(day) DO UPDATE SET
+			INSERT INTO usage_daily (day,gateway_key_id,model,request_count,prompt_tokens,completion_tokens,cached_tokens,cache_write_tokens,reasoning_tokens,total_tokens,updated_at)
+			VALUES (?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)
+			ON CONFLICT(day,gateway_key_id,model) DO UPDATE SET
 				request_count=request_count+excluded.request_count,
+				prompt_tokens=prompt_tokens+excluded.prompt_tokens,
+				completion_tokens=completion_tokens+excluded.completion_tokens,
+				cached_tokens=cached_tokens+excluded.cached_tokens,
+				cache_write_tokens=cache_write_tokens+excluded.cache_write_tokens,
+				reasoning_tokens=reasoning_tokens+excluded.reasoning_tokens,
 				total_tokens=total_tokens+excluded.total_tokens,
 				updated_at=CURRENT_TIMESTAMP
-		`, day, metric.requests, metric.tokens); err != nil {
+		`, metric.day, metric.gatewayKeyID, metric.model, metric.requests, metric.prompt, metric.completion, metric.cached, metric.cacheWrite, metric.reasoning, metric.total); err != nil {
 			_ = tx.Rollback()
 			s.restoreRequestMetrics(batch)
 			return err
@@ -1575,11 +1636,16 @@ func (s *Store) flushRequestMetrics(ctx context.Context) error {
 func (s *Store) restoreRequestMetrics(batch map[string]dailyRequestMetric) {
 	s.requestMetricsMu.Lock()
 	defer s.requestMetricsMu.Unlock()
-	for day, metric := range batch {
-		pending := s.pendingRequestMetrics[day]
+	for key, metric := range batch {
+		pending := s.pendingRequestMetrics[key]
 		pending.requests += metric.requests
-		pending.tokens += metric.tokens
-		s.pendingRequestMetrics[day] = pending
+		pending.prompt += metric.prompt
+		pending.completion += metric.completion
+		pending.cached += metric.cached
+		pending.cacheWrite += metric.cacheWrite
+		pending.reasoning += metric.reasoning
+		pending.total += metric.total
+		s.pendingRequestMetrics[key] = pending
 	}
 }
 
@@ -1720,8 +1786,8 @@ func (s *Store) Stats(ctx context.Context) (model.Stats, error) {
 	now := time.Now().In(s.location)
 	day := now.Format("2006-01-02")
 	if err := s.db.QueryRowContext(ctx, `
-		SELECT COALESCE(request_count,0),COALESCE(total_tokens,0)
-		FROM request_metrics_daily WHERE day=?
+		SELECT COALESCE(SUM(request_count),0),COALESCE(SUM(total_tokens),0)
+		FROM usage_daily WHERE day=?
 	`, day).Scan(&st.TodayRequests, &st.TodayTokens); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return st, err
 	}

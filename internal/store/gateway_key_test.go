@@ -25,12 +25,15 @@ func TestRotateGatewayKeyInvalidatesOldKey(t *testing.T) {
 	if !strings.HasPrefix(created.Plaintext, "sk-") {
 		t.Fatalf("created plaintext prefix = %q", created.Plaintext)
 	}
-	ok, err := st.VerifyGatewayKey(ctx, created.Plaintext)
+	id, ok, err := st.VerifyGatewayKey(ctx, created.Plaintext)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !ok {
 		t.Fatal("expected original key to verify before rotation")
+	}
+	if id != created.ID {
+		t.Fatalf("verify returned id %q, want %q", id, created.ID)
 	}
 
 	rotated, err := st.RotateGatewayKey(ctx, created.ID)
@@ -49,14 +52,14 @@ func TestRotateGatewayKeyInvalidatesOldKey(t *testing.T) {
 	if rotated.KeyHint == created.KeyHint {
 		t.Fatal("expected key hint to change")
 	}
-	ok, err = st.VerifyGatewayKey(ctx, created.Plaintext)
+	_, ok, err = st.VerifyGatewayKey(ctx, created.Plaintext)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if ok {
 		t.Fatal("expected old key to be invalid after rotation")
 	}
-	ok, err = st.VerifyGatewayKey(ctx, rotated.Plaintext)
+	_, ok, err = st.VerifyGatewayKey(ctx, rotated.Plaintext)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,12 +82,15 @@ func TestGatewayKeyUsageFlushesBeforeListing(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; i < 3; i++ {
-		ok, err := st.VerifyGatewayKey(ctx, created.Plaintext)
+		id, ok, err := st.VerifyGatewayKey(ctx, created.Plaintext)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if !ok {
 			t.Fatal("expected gateway key to verify")
+		}
+		if id != created.ID {
+			t.Fatalf("verify id = %q, want %q", id, created.ID)
 		}
 	}
 
@@ -111,7 +117,7 @@ func TestGatewayKeyUsageFlushesOnClose(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; i < 2; i++ {
-		if ok, err := st.VerifyGatewayKey(ctx, created.Plaintext); err != nil || !ok {
+		if _, ok, err := st.VerifyGatewayKey(ctx, created.Plaintext); err != nil || !ok {
 			t.Fatalf("verify ok=%v err=%v", ok, err)
 		}
 	}

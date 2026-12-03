@@ -156,8 +156,53 @@ type RequestLog struct {
 	PromptTokens     *int             `json:"promptTokens,omitempty"`
 	CompletionTokens *int             `json:"completionTokens,omitempty"`
 	TotalTokens      *int             `json:"totalTokens,omitempty"`
-	ErrorType        string           `json:"errorType,omitempty"`
-	CreatedAt        time.Time        `json:"createdAt"`
+	CachedTokens     *int             `json:"cachedTokens,omitempty"`
+	CacheWriteTokens *int             `json:"cacheWriteTokens,omitempty"`
+	ReasoningTokens  *int             `json:"reasoningTokens,omitempty"`
+	// GatewayKeyID 是认证本请求的网关密钥 id（静态 proxy_token 时为空）。
+	// 它不落 request_logs，只在用量日聚合（usage_daily）里生效。
+	GatewayKeyID string    `json:"gatewayKeyId,omitempty"`
+	ErrorType    string    `json:"errorType,omitempty"`
+	CreatedAt    time.Time `json:"createdAt"`
+}
+
+// UsageSummary 是一段时间的用量汇总。
+type UsageSummary struct {
+	Requests         int64 `json:"requests"`
+	PromptTokens     int64 `json:"promptTokens"`
+	CompletionTokens int64 `json:"completionTokens"`
+	CachedTokens     int64 `json:"cachedTokens"`
+	CacheWriteTokens int64 `json:"cacheWriteTokens"`
+	ReasoningTokens  int64 `json:"reasoningTokens"`
+	TotalTokens      int64 `json:"totalTokens"`
+}
+
+// UsageModelRow 是一个模型的用量。
+type UsageModelRow struct {
+	Model string `json:"model"`
+	UsageSummary
+}
+
+// UsageDayRow 是一天的用量。
+type UsageDayRow struct {
+	Day string `json:"day"`
+	UsageSummary
+}
+
+// UsageKeyRow 是一个网关密钥的用量。
+type UsageKeyRow struct {
+	GatewayKeyID string `json:"gatewayKeyId"`
+	UsageSummary
+}
+
+// UsageReport 是用量统计接口的返回。
+type UsageReport struct {
+	From    string          `json:"from"`
+	To      string          `json:"to"`
+	Summary UsageSummary    `json:"summary"`
+	Models  []UsageModelRow `json:"models"`
+	Days    []UsageDayRow   `json:"days"`
+	Keys    []UsageKeyRow   `json:"keys"`
 }
 
 type Balance struct {

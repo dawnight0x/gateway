@@ -1,4 +1,4 @@
-const {  createElementVNode: _createElementVNode, toDisplayString: _toDisplayString, vModelText: _vModelText, withDirectives: _withDirectives, openBlock: _openBlock, createElementBlock: _createElementBlock, createCommentVNode: _createCommentVNode, withModifiers: _withModifiers, renderList: _renderList, Fragment: _Fragment, normalizeClass: _normalizeClass, createTextVNode: _createTextVNode, vShow: _vShow, vModelSelect: _vModelSelect, vModelCheckbox: _vModelCheckbox, withKeys: _withKeys, createStaticVNode: _createStaticVNode  } = Vue;
+const {  createElementVNode: _createElementVNode, toDisplayString: _toDisplayString, vModelText: _vModelText, withDirectives: _withDirectives, openBlock: _openBlock, createElementBlock: _createElementBlock, createCommentVNode: _createCommentVNode, withModifiers: _withModifiers, renderList: _renderList, Fragment: _Fragment, normalizeClass: _normalizeClass, createTextVNode: _createTextVNode, vShow: _vShow, vModelSelect: _vModelSelect, vModelCheckbox: _vModelCheckbox, withKeys: _withKeys, normalizeStyle: _normalizeStyle, createStaticVNode: _createStaticVNode  } = Vue;
 const _hoisted_1 = {
   key: 0,
   class: "auth-overlay"
@@ -468,12 +468,67 @@ const _hoisted_327 = { key: 0 }
 const _hoisted_328 = { class: "pagination" }
 const _hoisted_329 = ["disabled"]
 const _hoisted_330 = ["disabled"]
-const _hoisted_331 = { id: "confirm-dialog-title" }
-const _hoisted_332 = { id: "confirm-dialog-message" }
-const _hoisted_333 = { key: 0 }
-const _hoisted_334 = ["placeholder"]
-const _hoisted_335 = { class: "form-actions" }
-const _hoisted_336 = ["disabled"]
+const _hoisted_331 = { class: "section" }
+const _hoisted_332 = { class: "panel" }
+const _hoisted_333 = { class: "log-toolbar" }
+const _hoisted_334 = ["aria-label"]
+const _hoisted_335 = { value: "today" }
+const _hoisted_336 = { value: "yesterday" }
+const _hoisted_337 = { value: "7d" }
+const _hoisted_338 = { value: "30d" }
+const _hoisted_339 = { value: "all" }
+const _hoisted_340 = { value: "custom" }
+const _hoisted_341 = ["aria-label"]
+const _hoisted_342 = ["aria-label"]
+const _hoisted_343 = ["aria-label"]
+const _hoisted_344 = { value: "" }
+const _hoisted_345 = ["value"]
+const _hoisted_346 = ["aria-label"]
+const _hoisted_347 = { value: "" }
+const _hoisted_348 = ["value"]
+const _hoisted_349 = ["disabled"]
+const _hoisted_350 = { class: "usage-summary-grid" }
+const _hoisted_351 = { class: "summary-card" }
+const _hoisted_352 = { class: "summary-card" }
+const _hoisted_353 = { class: "summary-card" }
+const _hoisted_354 = { class: "summary-card" }
+const _hoisted_355 = {
+  key: 0,
+  class: "usage-block"
+}
+const _hoisted_356 = ["aria-label"]
+const _hoisted_357 = { class: "usage-token-legend" }
+const _hoisted_358 = { class: "usage-block" }
+const _hoisted_359 = {
+  key: 0,
+  class: "usage-bar-list"
+}
+const _hoisted_360 = { class: "usage-bar-model" }
+const _hoisted_361 = { class: "usage-bar-track" }
+const _hoisted_362 = { class: "usage-bar-meta" }
+const _hoisted_363 = {
+  key: 1,
+  class: "empty-state compact-empty"
+}
+const _hoisted_364 = {
+  key: 1,
+  class: "usage-block"
+}
+const _hoisted_365 = { class: "usage-bar-list" }
+const _hoisted_366 = { class: "usage-bar-day" }
+const _hoisted_367 = { class: "usage-bar-track" }
+const _hoisted_368 = { class: "usage-bar-meta" }
+const _hoisted_369 = {
+  key: 2,
+  class: "usage-block"
+}
+const _hoisted_370 = { class: "table-wrap" }
+const _hoisted_371 = { id: "confirm-dialog-title" }
+const _hoisted_372 = { id: "confirm-dialog-message" }
+const _hoisted_373 = { key: 0 }
+const _hoisted_374 = ["placeholder"]
+const _hoisted_375 = { class: "form-actions" }
+const _hoisted_376 = ["disabled"]
 
 window.gatewayRender = function render(_ctx, _cache) {
   return (_openBlock(), _createElementBlock(_Fragment, null, [
@@ -484,7 +539,7 @@ window.gatewayRender = function render(_ctx, _cache) {
             onSubmit: _cache[2] || (_cache[2] = _withModifiers((...args) => (_ctx.submitAdminLogin && _ctx.submitAdminLogin(...args)), ["prevent"]))
           }, [
             _createElementVNode("div", _hoisted_2, [
-              _cache[113] || (_cache[113] = _createElementVNode("img", {
+              _cache[122] || (_cache[122] = _createElementVNode("img", {
                 class: "brand-mark",
                 src: "/admin/assets/app-icon.svg",
                 alt: ""
@@ -496,7 +551,7 @@ window.gatewayRender = function render(_ctx, _cache) {
               }, _toDisplayString(_ctx.lang === 'zh' ? 'English' : '中文'), 1 /* TEXT */)
             ]),
             _createElementVNode("div", null, [
-              _cache[114] || (_cache[114] = _createElementVNode("p", { class: "eyebrow" }, "Local AI Gateway", -1 /* CACHED */)),
+              _cache[123] || (_cache[123] = _createElementVNode("p", { class: "eyebrow" }, "Local AI Gateway", -1 /* CACHED */)),
               _createElementVNode("h1", null, _toDisplayString(_ctx.t('auth.title')), 1 /* TEXT */),
               _createElementVNode("p", null, _toDisplayString(_ctx.t('auth.copy')), 1 /* TEXT */)
             ]),
@@ -544,13 +599,13 @@ window.gatewayRender = function render(_ctx, _cache) {
     ]),
     _createElementVNode("aside", _hoisted_8, [
       _createElementVNode("div", _hoisted_9, [
-        _cache[116] || (_cache[116] = _createElementVNode("img", {
+        _cache[125] || (_cache[125] = _createElementVNode("img", {
           class: "brand-mark",
           src: "/admin/assets/app-icon.svg",
           alt: ""
         }, null, -1 /* CACHED */)),
         _createElementVNode("div", null, [
-          _cache[115] || (_cache[115] = _createElementVNode("strong", null, "Local AI Gateway", -1 /* CACHED */)),
+          _cache[124] || (_cache[124] = _createElementVNode("strong", null, "Local AI Gateway", -1 /* CACHED */)),
           _createElementVNode("small", null, "localhost:" + _toDisplayString(_ctx.port), 1 /* TEXT */)
         ])
       ]),
@@ -631,9 +686,9 @@ window.gatewayRender = function render(_ctx, _cache) {
             _createElementVNode("span", {
               class: _normalizeClass(['readiness-pill', _ctx.serviceReadinessClass])
             }, _toDisplayString(_ctx.serviceReadinessLabel), 3 /* TEXT, CLASS */),
-            _cache[117] || (_cache[117] = _createElementVNode("span", null, "OpenAI", -1 /* CACHED */)),
-            _cache[118] || (_cache[118] = _createElementVNode("span", null, "Anthropic", -1 /* CACHED */)),
-            _cache[119] || (_cache[119] = _createElementVNode("span", null, "Gemini", -1 /* CACHED */))
+            _cache[126] || (_cache[126] = _createElementVNode("span", null, "OpenAI", -1 /* CACHED */)),
+            _cache[127] || (_cache[127] = _createElementVNode("span", null, "Anthropic", -1 /* CACHED */)),
+            _cache[128] || (_cache[128] = _createElementVNode("span", null, "Gemini", -1 /* CACHED */))
           ])
         ]),
         _createElementVNode("div", _hoisted_25, [
@@ -722,7 +777,7 @@ window.gatewayRender = function render(_ctx, _cache) {
                   class: _normalizeClass(['log-row', 'traffic-row', _ctx.logStatusClass(log.status)])
                 }, [
                   _createElementVNode("span", _hoisted_39, _toDisplayString(_ctx.logStatusLabel(log.status)), 1 /* TEXT */),
-                  _cache[120] || (_cache[120] = _createElementVNode("span", {
+                  _cache[129] || (_cache[129] = _createElementVNode("span", {
                     class: "traffic-marker",
                     "aria-hidden": "true"
                   }, null, -1 /* CACHED */)),
@@ -1968,7 +2023,7 @@ window.gatewayRender = function render(_ctx, _cache) {
                             key: targetIndex,
                             class: "route-target-row"
                           }, [
-                            _cache[121] || (_cache[121] = _createElementVNode("span", {
+                            _cache[130] || (_cache[130] = _createElementVNode("span", {
                               class: "target-branch",
                               "aria-hidden": "true"
                             }, null, -1 /* CACHED */)),
@@ -2208,9 +2263,9 @@ window.gatewayRender = function render(_ctx, _cache) {
                 _createElementVNode("table", null, [
                   _createElementVNode("thead", null, [
                     _createElementVNode("tr", null, [
-                      _cache[122] || (_cache[122] = _createElementVNode("th", null, "ID", -1 /* CACHED */)),
+                      _cache[131] || (_cache[131] = _createElementVNode("th", null, "ID", -1 /* CACHED */)),
                       _createElementVNode("th", null, _toDisplayString(_ctx.t('table.name')), 1 /* TEXT */),
-                      _cache[123] || (_cache[123] = _createElementVNode("th", null, "Key", -1 /* CACHED */)),
+                      _cache[132] || (_cache[132] = _createElementVNode("th", null, "Key", -1 /* CACHED */)),
                       _createElementVNode("th", null, _toDisplayString(_ctx.t('table.requests')), 1 /* TEXT */),
                       _createElementVNode("th", null, _toDisplayString(_ctx.t('table.lastUsed')), 1 /* TEXT */),
                       _createElementVNode("th", null, _toDisplayString(_ctx.t('table.status')), 1 /* TEXT */),
@@ -2637,7 +2692,7 @@ window.gatewayRender = function render(_ctx, _cache) {
               "aria-label": _ctx.t('table.status')
             }, [
               _createElementVNode("option", _hoisted_315, _toDisplayString(_ctx.t('logs.allStatus')), 1 /* TEXT */),
-              _cache[124] || (_cache[124] = _createStaticVNode("<option value=\"200\">2xx</option><option value=\"400\">400</option><option value=\"401\">401</option><option value=\"429\">429</option><option value=\"499\">499</option><option value=\"500\">500</option><option value=\"502\">502</option><option value=\"503\">503</option>", 8))
+              _cache[133] || (_cache[133] = _createStaticVNode("<option value=\"200\">2xx</option><option value=\"400\">400</option><option value=\"401\">401</option><option value=\"429\">429</option><option value=\"499\">499</option><option value=\"500\">500</option><option value=\"502\">502</option><option value=\"503\">503</option>", 8))
             ], 8 /* PROPS */, _hoisted_314), [
               [_vModelSelect, _ctx.logFilters.status]
             ]),
@@ -2702,9 +2757,9 @@ window.gatewayRender = function render(_ctx, _cache) {
                   _createElementVNode("th", null, _toDisplayString(_ctx.t('table.protocol')), 1 /* TEXT */),
                   _createElementVNode("th", null, _toDisplayString(_ctx.t('table.model')), 1 /* TEXT */),
                   _createElementVNode("th", null, _toDisplayString(_ctx.t('table.provider')), 1 /* TEXT */),
-                  _cache[125] || (_cache[125] = _createElementVNode("th", null, "Key", -1 /* CACHED */)),
+                  _cache[134] || (_cache[134] = _createElementVNode("th", null, "Key", -1 /* CACHED */)),
                   _createElementVNode("th", null, _toDisplayString(_ctx.t('table.status')), 1 /* TEXT */),
-                  _cache[126] || (_cache[126] = _createElementVNode("th", null, "Tokens", -1 /* CACHED */)),
+                  _cache[135] || (_cache[135] = _createElementVNode("th", null, "Tokens", -1 /* CACHED */)),
                   _createElementVNode("th", null, _toDisplayString(_ctx.t('table.latency')), 1 /* TEXT */),
                   _createElementVNode("th", null, _toDisplayString(_ctx.t('table.error')), 1 /* TEXT */)
                 ])
@@ -2772,13 +2827,224 @@ window.gatewayRender = function render(_ctx, _cache) {
         ])
       ], 512 /* NEED_PATCH */), [
         [_vShow, _ctx.activeSection === 'logs']
+      ]),
+      _withDirectives(_createElementVNode("section", _hoisted_331, [
+        _createElementVNode("article", _hoisted_332, [
+          _createElementVNode("div", _hoisted_333, [
+            _withDirectives(_createElementVNode("select", {
+              "onUpdate:modelValue": _cache[108] || (_cache[108] = $event => ((_ctx.usageFilters.range) = $event)),
+              "aria-label": _ctx.t('usage.range'),
+              onChange: _cache[109] || (_cache[109] = (...args) => (_ctx.applyUsageRange && _ctx.applyUsageRange(...args)))
+            }, [
+              _createElementVNode("option", _hoisted_335, _toDisplayString(_ctx.t('usage.today')), 1 /* TEXT */),
+              _createElementVNode("option", _hoisted_336, _toDisplayString(_ctx.t('usage.yesterday')), 1 /* TEXT */),
+              _createElementVNode("option", _hoisted_337, _toDisplayString(_ctx.t('usage.last7d')), 1 /* TEXT */),
+              _createElementVNode("option", _hoisted_338, _toDisplayString(_ctx.t('usage.last30d')), 1 /* TEXT */),
+              _createElementVNode("option", _hoisted_339, _toDisplayString(_ctx.t('usage.all')), 1 /* TEXT */),
+              _createElementVNode("option", _hoisted_340, _toDisplayString(_ctx.t('usage.custom')), 1 /* TEXT */)
+            ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_334), [
+              [_vModelSelect, _ctx.usageFilters.range]
+            ]),
+            (_ctx.usageFilters.range === 'custom')
+              ? _withDirectives((_openBlock(), _createElementBlock("input", {
+                  key: 0,
+                  "onUpdate:modelValue": _cache[110] || (_cache[110] = $event => ((_ctx.usageFilters.from) = $event)),
+                  type: "date",
+                  "aria-label": _ctx.t('usage.from')
+                }, null, 8 /* PROPS */, _hoisted_341)), [
+                  [_vModelText, _ctx.usageFilters.from]
+                ])
+              : _createCommentVNode("v-if", true),
+            (_ctx.usageFilters.range === 'custom')
+              ? _withDirectives((_openBlock(), _createElementBlock("input", {
+                  key: 1,
+                  "onUpdate:modelValue": _cache[111] || (_cache[111] = $event => ((_ctx.usageFilters.to) = $event)),
+                  type: "date",
+                  "aria-label": _ctx.t('usage.to')
+                }, null, 8 /* PROPS */, _hoisted_342)), [
+                  [_vModelText, _ctx.usageFilters.to]
+                ])
+              : _createCommentVNode("v-if", true),
+            _withDirectives(_createElementVNode("select", {
+              "onUpdate:modelValue": _cache[112] || (_cache[112] = $event => ((_ctx.usageFilters.gatewayKeyId) = $event)),
+              "aria-label": _ctx.t('usage.key'),
+              onChange: _cache[113] || (_cache[113] = (...args) => (_ctx.loadUsage && _ctx.loadUsage(...args)))
+            }, [
+              _createElementVNode("option", _hoisted_344, _toDisplayString(_ctx.t('usage.allKeys')), 1 /* TEXT */),
+              (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(_ctx.gatewayKeys, (key) => {
+                return (_openBlock(), _createElementBlock("option", {
+                  key: key.id,
+                  value: key.id
+                }, _toDisplayString(key.name || key.id), 9 /* TEXT, PROPS */, _hoisted_345))
+              }), 128 /* KEYED_FRAGMENT */))
+            ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_343), [
+              [_vModelSelect, _ctx.usageFilters.gatewayKeyId]
+            ]),
+            _withDirectives(_createElementVNode("select", {
+              "onUpdate:modelValue": _cache[114] || (_cache[114] = $event => ((_ctx.usageFilters.model) = $event)),
+              "aria-label": _ctx.t('table.model'),
+              onChange: _cache[115] || (_cache[115] = (...args) => (_ctx.loadUsage && _ctx.loadUsage(...args)))
+            }, [
+              _createElementVNode("option", _hoisted_347, _toDisplayString(_ctx.t('usage.allModels')), 1 /* TEXT */),
+              (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(_ctx.usageReport.models, (row) => {
+                return (_openBlock(), _createElementBlock("option", {
+                  key: row.model,
+                  value: row.model
+                }, _toDisplayString(row.model), 9 /* TEXT, PROPS */, _hoisted_348))
+              }), 128 /* KEYED_FRAGMENT */))
+            ], 40 /* PROPS, NEED_HYDRATION */, _hoisted_346), [
+              [_vModelSelect, _ctx.usageFilters.model]
+            ]),
+            _createElementVNode("button", {
+              type: "button",
+              disabled: _ctx.usageLoading,
+              onClick: _cache[116] || (_cache[116] = (...args) => (_ctx.loadUsage && _ctx.loadUsage(...args)))
+            }, _toDisplayString(_ctx.t('usage.refresh')), 9 /* TEXT, PROPS */, _hoisted_349)
+          ]),
+          _createElementVNode("div", _hoisted_350, [
+            _createElementVNode("div", _hoisted_351, [
+              _createElementVNode("span", null, _toDisplayString(_ctx.t('usage.totalRequests')), 1 /* TEXT */),
+              _createElementVNode("strong", null, _toDisplayString(_ctx.usageReport.summary.requests), 1 /* TEXT */),
+              _createElementVNode("small", null, _toDisplayString(_ctx.usageFilters.range === 'custom' ? `${_ctx.usageFilters.from || '…'} ~ ${_ctx.usageFilters.to || '…'}` : _ctx.t(`usage.rangeLabel.${_ctx.usageFilters.range}`)), 1 /* TEXT */)
+            ]),
+            _createElementVNode("div", _hoisted_352, [
+              _createElementVNode("span", null, _toDisplayString(_ctx.t('usage.totalTokens')), 1 /* TEXT */),
+              _createElementVNode("strong", null, _toDisplayString(_ctx.formatTokens(_ctx.usageReport.summary.totalTokens)), 1 /* TEXT */),
+              _createElementVNode("small", null, _toDisplayString(_ctx.t('usage.cacheRate', { rate: _ctx.usageCacheRate })), 1 /* TEXT */)
+            ]),
+            _createElementVNode("div", _hoisted_353, [
+              _createElementVNode("span", null, _toDisplayString(_ctx.t('usage.promptTokens')), 1 /* TEXT */),
+              _createElementVNode("strong", null, _toDisplayString(_ctx.formatTokens(_ctx.usageReport.summary.promptTokens)), 1 /* TEXT */),
+              _createElementVNode("small", null, _toDisplayString(_ctx.t('usage.promptCopy', { cached: _ctx.formatTokens(_ctx.usageReport.summary.cachedTokens) })), 1 /* TEXT */)
+            ]),
+            _createElementVNode("div", _hoisted_354, [
+              _createElementVNode("span", null, _toDisplayString(_ctx.t('usage.completionTokens')), 1 /* TEXT */),
+              _createElementVNode("strong", null, _toDisplayString(_ctx.formatTokens(_ctx.usageReport.summary.completionTokens)), 1 /* TEXT */),
+              _createElementVNode("small", null, _toDisplayString(_ctx.t('usage.reasoningCopy', { reasoning: _ctx.formatTokens(_ctx.usageReport.summary.reasoningTokens) })), 1 /* TEXT */)
+            ])
+          ]),
+          (_ctx.usageHasData)
+            ? (_openBlock(), _createElementBlock("div", _hoisted_355, [
+                _createElementVNode("h3", null, _toDisplayString(_ctx.t('usage.tokenMix')), 1 /* TEXT */),
+                _createElementVNode("div", {
+                  class: "usage-token-bar",
+                  role: "img",
+                  "aria-label": _ctx.t('usage.tokenMix')
+                }, [
+                  (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(_ctx.usageSegments, (seg) => {
+                    return (_openBlock(), _createElementBlock("span", {
+                      key: seg.key,
+                      class: _normalizeClass(`usage-seg-${seg.key}`),
+                      style: _normalizeStyle({ width: seg.pct + '%' })
+                    }, null, 6 /* CLASS, STYLE */))
+                  }), 128 /* KEYED_FRAGMENT */))
+                ], 8 /* PROPS */, _hoisted_356),
+                _createElementVNode("div", _hoisted_357, [
+                  (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(_ctx.usageSegments, (seg) => {
+                    return (_openBlock(), _createElementBlock("span", {
+                      key: seg.key,
+                      class: "usage-legend-item"
+                    }, [
+                      _createElementVNode("i", {
+                        class: _normalizeClass(`usage-seg-${seg.key}`),
+                        "aria-hidden": "true"
+                      }, null, 2 /* CLASS */),
+                      _createTextVNode(" " + _toDisplayString(seg.label) + " · " + _toDisplayString(_ctx.formatTokens(seg.value)), 1 /* TEXT */)
+                    ]))
+                  }), 128 /* KEYED_FRAGMENT */))
+                ])
+              ]))
+            : _createCommentVNode("v-if", true),
+          _createElementVNode("div", _hoisted_358, [
+            _createElementVNode("h3", null, _toDisplayString(_ctx.t('usage.modelDistribution')), 1 /* TEXT */),
+            (_ctx.usageReport.models.length)
+              ? (_openBlock(), _createElementBlock("div", _hoisted_359, [
+                  (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(_ctx.usageReport.models, (row) => {
+                    return (_openBlock(), _createElementBlock("div", {
+                      key: row.model,
+                      class: "usage-bar-row"
+                    }, [
+                      _createElementVNode("code", _hoisted_360, _toDisplayString(row.model), 1 /* TEXT */),
+                      _createElementVNode("div", _hoisted_361, [
+                        _createElementVNode("div", {
+                          class: "usage-bar-fill",
+                          style: _normalizeStyle({ width: _ctx.usageModelBar(row) })
+                        }, null, 4 /* STYLE */)
+                      ]),
+                      _createElementVNode("span", _hoisted_362, _toDisplayString(_ctx.formatTokens(row.totalTokens)) + " · " + _toDisplayString(row.requests) + " " + _toDisplayString(_ctx.t('usage.requestsUnit')), 1 /* TEXT */)
+                    ]))
+                  }), 128 /* KEYED_FRAGMENT */))
+                ]))
+              : (_openBlock(), _createElementBlock("div", _hoisted_363, [
+                  _createElementVNode("strong", null, _toDisplayString(_ctx.t('empty.usage')), 1 /* TEXT */),
+                  _createElementVNode("small", null, _toDisplayString(_ctx.t('empty.usageHint')), 1 /* TEXT */)
+                ]))
+          ]),
+          (_ctx.usageReport.days.length)
+            ? (_openBlock(), _createElementBlock("div", _hoisted_364, [
+                _createElementVNode("h3", null, _toDisplayString(_ctx.t('usage.dailyTrend')), 1 /* TEXT */),
+                _createElementVNode("div", _hoisted_365, [
+                  (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(_ctx.usageReport.days, (row) => {
+                    return (_openBlock(), _createElementBlock("div", {
+                      key: row.day,
+                      class: "usage-bar-row"
+                    }, [
+                      _createElementVNode("span", _hoisted_366, _toDisplayString(row.day), 1 /* TEXT */),
+                      _createElementVNode("div", _hoisted_367, [
+                        _createElementVNode("div", {
+                          class: "usage-bar-fill",
+                          style: _normalizeStyle({ width: _ctx.usageDayBar(row) })
+                        }, null, 4 /* STYLE */)
+                      ]),
+                      _createElementVNode("span", _hoisted_368, _toDisplayString(_ctx.formatTokens(row.totalTokens)) + " · " + _toDisplayString(row.requests) + " " + _toDisplayString(_ctx.t('usage.requestsUnit')), 1 /* TEXT */)
+                    ]))
+                  }), 128 /* KEYED_FRAGMENT */))
+                ])
+              ]))
+            : _createCommentVNode("v-if", true),
+          (_ctx.usageReport.keys.length)
+            ? (_openBlock(), _createElementBlock("div", _hoisted_369, [
+                _createElementVNode("h3", null, _toDisplayString(_ctx.t('usage.byKey')), 1 /* TEXT */),
+                _createElementVNode("div", _hoisted_370, [
+                  _createElementVNode("table", null, [
+                    _createElementVNode("thead", null, [
+                      _createElementVNode("tr", null, [
+                        _createElementVNode("th", null, _toDisplayString(_ctx.t('usage.key')), 1 /* TEXT */),
+                        _createElementVNode("th", null, _toDisplayString(_ctx.t('usage.totalRequests')), 1 /* TEXT */),
+                        _createElementVNode("th", null, _toDisplayString(_ctx.t('usage.promptTokens')), 1 /* TEXT */),
+                        _createElementVNode("th", null, _toDisplayString(_ctx.t('usage.completionTokens')), 1 /* TEXT */),
+                        _createElementVNode("th", null, _toDisplayString(_ctx.t('usage.cachedTokens')), 1 /* TEXT */),
+                        _createElementVNode("th", null, _toDisplayString(_ctx.t('usage.totalTokens')), 1 /* TEXT */)
+                      ])
+                    ]),
+                    _createElementVNode("tbody", null, [
+                      (_openBlock(true), _createElementBlock(_Fragment, null, _renderList(_ctx.usageReport.keys, (row) => {
+                        return (_openBlock(), _createElementBlock("tr", {
+                          key: row.gatewayKeyId
+                        }, [
+                          _createElementVNode("td", null, _toDisplayString(_ctx.usageKeyLabel(row.gatewayKeyId)), 1 /* TEXT */),
+                          _createElementVNode("td", null, _toDisplayString(row.requests), 1 /* TEXT */),
+                          _createElementVNode("td", null, _toDisplayString(_ctx.formatTokens(row.promptTokens)), 1 /* TEXT */),
+                          _createElementVNode("td", null, _toDisplayString(_ctx.formatTokens(row.completionTokens)), 1 /* TEXT */),
+                          _createElementVNode("td", null, _toDisplayString(_ctx.formatTokens(row.cachedTokens)), 1 /* TEXT */),
+                          _createElementVNode("td", null, _toDisplayString(_ctx.formatTokens(row.totalTokens)), 1 /* TEXT */)
+                        ]))
+                      }), 128 /* KEYED_FRAGMENT */))
+                    ])
+                  ])
+                ])
+              ]))
+            : _createCommentVNode("v-if", true)
+        ])
+      ], 512 /* NEED_PATCH */), [
+        [_vShow, _ctx.activeSection === 'usage']
       ])
     ]),
     (_ctx.confirmDialog.open)
       ? (_openBlock(), _createElementBlock("div", {
           key: 1,
           class: "modal-overlay",
-          onClick: _cache[112] || (_cache[112] = _withModifiers($event => (_ctx.finishConfirmDialog(false)), ["self"]))
+          onClick: _cache[121] || (_cache[121] = _withModifiers($event => (_ctx.finishConfirmDialog(false)), ["self"]))
         }, [
           _createElementVNode("form", {
             ref: "confirmDialogElement",
@@ -2787,38 +3053,38 @@ window.gatewayRender = function render(_ctx, _cache) {
             "aria-modal": "true",
             "aria-labelledby": "confirm-dialog-title",
             "aria-describedby": "confirm-dialog-message",
-            onKeydown: _cache[110] || (_cache[110] = (...args) => (_ctx.handleConfirmDialogKeydown && _ctx.handleConfirmDialogKeydown(...args))),
-            onSubmit: _cache[111] || (_cache[111] = _withModifiers($event => (_ctx.finishConfirmDialog(true)), ["prevent"]))
+            onKeydown: _cache[119] || (_cache[119] = (...args) => (_ctx.handleConfirmDialogKeydown && _ctx.handleConfirmDialogKeydown(...args))),
+            onSubmit: _cache[120] || (_cache[120] = _withModifiers($event => (_ctx.finishConfirmDialog(true)), ["prevent"]))
           }, [
             _createElementVNode("div", null, [
-              _cache[127] || (_cache[127] = _createElementVNode("p", { class: "eyebrow" }, "Local AI Gateway", -1 /* CACHED */)),
-              _createElementVNode("h2", _hoisted_331, _toDisplayString(_ctx.confirmDialog.title), 1 /* TEXT */),
-              _createElementVNode("p", _hoisted_332, _toDisplayString(_ctx.confirmDialog.message), 1 /* TEXT */)
+              _cache[136] || (_cache[136] = _createElementVNode("p", { class: "eyebrow" }, "Local AI Gateway", -1 /* CACHED */)),
+              _createElementVNode("h2", _hoisted_371, _toDisplayString(_ctx.confirmDialog.title), 1 /* TEXT */),
+              _createElementVNode("p", _hoisted_372, _toDisplayString(_ctx.confirmDialog.message), 1 /* TEXT */)
             ]),
             (_ctx.confirmDialog.requiredId)
-              ? (_openBlock(), _createElementBlock("label", _hoisted_333, [
+              ? (_openBlock(), _createElementBlock("label", _hoisted_373, [
                   _createElementVNode("span", null, _toDisplayString(_ctx.t('confirm.typeId', { id: _ctx.confirmDialog.requiredId })), 1 /* TEXT */),
                   _withDirectives(_createElementVNode("input", {
-                    "onUpdate:modelValue": _cache[108] || (_cache[108] = $event => ((_ctx.confirmDialog.typedId) = $event)),
+                    "onUpdate:modelValue": _cache[117] || (_cache[117] = $event => ((_ctx.confirmDialog.typedId) = $event)),
                     autocomplete: "off",
                     placeholder: _ctx.confirmDialog.requiredId,
                     autofocus: ""
-                  }, null, 8 /* PROPS */, _hoisted_334), [
+                  }, null, 8 /* PROPS */, _hoisted_374), [
                     [_vModelText, _ctx.confirmDialog.typedId]
                   ])
                 ]))
               : _createCommentVNode("v-if", true),
-            _createElementVNode("div", _hoisted_335, [
+            _createElementVNode("div", _hoisted_375, [
               _createElementVNode("button", {
                 class: "ghost",
                 type: "button",
-                onClick: _cache[109] || (_cache[109] = $event => (_ctx.finishConfirmDialog(false)))
+                onClick: _cache[118] || (_cache[118] = $event => (_ctx.finishConfirmDialog(false)))
               }, _toDisplayString(_ctx.t('action.cancel')), 1 /* TEXT */),
               _createElementVNode("button", {
                 class: _normalizeClass({danger: _ctx.confirmDialog.destructive}),
                 type: "submit",
                 disabled: !!_ctx.confirmDialog.requiredId && _ctx.confirmDialog.typedId !== _ctx.confirmDialog.requiredId
-              }, _toDisplayString(_ctx.t('action.confirm')), 11 /* TEXT, CLASS, PROPS */, _hoisted_336)
+              }, _toDisplayString(_ctx.t('action.confirm')), 11 /* TEXT, CLASS, PROPS */, _hoisted_376)
             ])
           ], 544 /* NEED_HYDRATION, NEED_PATCH */)
         ]))
