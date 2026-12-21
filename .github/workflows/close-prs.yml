@@ -1,0 +1,31 @@
+name: Close PRs
+
+# 本仓库不接受 Pull Request：任何新开的 PR 都会被自动评论并关闭，
+# 问题与建议请提交 Issue（https://github.com/dawnight0x/gateway/issues/new）。
+on:
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions:
+  pull-requests: write
+  issues: write
+
+jobs:
+  close-pr:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: '感谢你的贡献！本仓库已关闭 Pull Request 功能，不接受外部 PR。如有问题或建议，请提交 Issue：https://github.com/dawnight0x/gateway/issues/new'
+            });
+            await github.rest.pulls.update({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: context.number,
+              state: 'closed'
+            });
